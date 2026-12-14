@@ -333,6 +333,32 @@ def test_indeed_scan_routes_direct_and_external(db, monkeypatch):
     assert external.apply_url.startswith("https://in.indeed.com/")
 
 
+def test_stale_indeed_jobs_expire(db):
+    now = datetime.now(timezone.utc)
+    old = JobPost(
+        source="indeed",
+        status="new",
+        post_id="indeed:old",
+        discovered_at=now - timedelta(days=10),
+        post_url="https://in.indeed.com/viewjob?jk=old",
+    )
+    fresh = JobPost(
+        source="indeed",
+        status="new",
+        post_id="indeed:fresh",
+        discovered_at=now - timedelta(days=1),
+        post_url="https://in.indeed.com/viewjob?jk=fresh",
+    )
+    db.add_all([old, fresh])
+    db.commit()
+    removed = pipeline.expire_stale_indeed(db, None)
+    assert removed == 1
+    db.refresh(old)
+    db.refresh(fresh)
+    assert old.status == "skipped"
+    assert fresh.status == "new"
+
+
 def test_stale_naukri_jobs_leave_the_list(db):
     old = JobPost(
         post_id="naukri:old",

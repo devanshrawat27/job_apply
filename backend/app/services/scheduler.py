@@ -506,6 +506,13 @@ class AgentLoop(threading.Thread):
         if indeed_due:
             self._last_indeed[user_id] = now
             try:
+                expired_id = pipeline.expire_stale_indeed(db, user_id)
+                if expired_id:
+                    logger.info("user %s closed %s stale Indeed jobs", user_id, expired_id)
+            except Exception:  # noqa: BLE001 - never break the loop
+                logger.warning("Indeed freshness pass failed for user %s", user_id, exc_info=True)
+                db.rollback()
+            try:
                 id_run = pipeline.scan_indeed(db, user_id=user_id)
                 logger.info(
                     "user %s Indeed scan: %s %s", user_id, id_run.status, id_run.stats

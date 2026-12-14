@@ -1241,7 +1241,9 @@ def scan_linkedin(
                     continue
 
                 detail: dict = {}
+                detail_attempted = False
                 if details_opened < detail_budget and li_creds:
+                    detail_attempted = True
                     try:
                         detail = linkedin_posts.job_detail(li_creds, card["job_id"])
                     except linkedin_posts.PostsAuthRequired:
@@ -1261,7 +1263,10 @@ def scan_linkedin(
                     details_opened += 1
                     stats["details_opened"] = details_opened
 
-                if li_creds and not detail:
+                # Only an attempted-but-empty detail should skip the card. Jobs
+                # beyond the detail budget are still judged on title, company,
+                # location and posting time.
+                if detail_attempted and not detail:
                     stats["errors"].append(
                         "description not read - experience could not be checked, skipped"
                     )
@@ -1396,6 +1401,7 @@ def scan_linkedin(
 
 NAUKRI_MAX_AGE_HOURS = 48
 INDEED_MAX_AGE_HOURS = 48
+INDEED_MAX_AGE_DAYS = 7
 
 
 def expire_stale_naukri(
@@ -1418,6 +1424,32 @@ def expire_stale_naukri(
         job.decision_reason = f"older than {max_age_hours}h - Naukri jobs fill up fast"
         job.reply_text = ""
         job.dm_text = ""
+        _log(job, job.decision_reason)
+        expired += 1
+    if expired:
+        db.commit()
+    return expired
+
+
+def expire_stale_indeed(
+    db: Session, user_id: int | None = None, max_age_days: int = INDEED_MAX_AGE_DAYS
+) -> int:
+    """Close Indeed listings that have been sitting in the queue too long."""
+    cutoff = _now() - timedelta(days=max_age_days)
+    stmt = select(JobPost).where(
+        JobPost.source == "indeed",
+        JobPost.status.in_(("new", "pending_approval", "queued")),
+    )
+    if user_id is not None:
+        stmt = stmt.where(JobPost.user_id == user_id)
+    expired = 0
+    for job in db.scalars(stmt).all():
+        posted = _as_utc(job.posted_at) or _as_utc(job.discovered_at)
+        if posted is not None and posted >= cutoff:
+            continue
+        job.status = "skipped"
+        job.decision_reason = f"expired - older than {max_age_days} days"
+        job.last_error = ""
         _log(job, job.decision_reason)
         expired += 1
     if expired:
