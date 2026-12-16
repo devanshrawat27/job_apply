@@ -12,8 +12,7 @@
 import { launchBrowser, isLoggedOut } from '../utils/browser.js'
 import { randomWait } from '../utils/humanize.js'
 import { reportOk, reportFail } from '../utils/report.js'
-
-const TWEET_SELECTORS = ['article[data-testid="tweet"]', 'article[role="article"]']
+import { parseArticles, waitForArticles } from '../utils/xExtract.js'
 
 const HARD_DEADLINE_MS = 80000
 const watchdog = setTimeout(() => {
@@ -28,67 +27,6 @@ const TAB = process.env.SCRIPT_ARG_TAB === 'top' ? 'top' : 'live'
 function searchUrl(query, tab) {
   const param = tab === 'top' ? '' : '&f=live'
   return `https://x.com/search?q=${encodeURIComponent(query)}&src=typed_query${param}`
-}
-
-async function waitForTweets(page, timeoutMs = 18000) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    for (const selector of TWEET_SELECTORS) {
-      const count = await page
-        .locator(selector)
-        .filter({ has: page.locator('time') })
-        .count()
-        .catch(() => 0)
-      if (count > 0) return selector
-    }
-    await page.evaluate(() => window.scrollBy(0, 600)).catch(() => {})
-    await new Promise((r) => setTimeout(r, 900))
-  }
-  return null
-}
-
-async function extract(page, selector) {
-  return page.$$eval(selector, (nodes) => {
-    const clean = (value) => (value || '').replace(/\s+\n/g, '\n').trim()
-    const out = []
-
-    for (const node of nodes) {
-      const fullText = clean(node.innerText)
-      if (!fullText) continue
-
-      const text = clean(node.querySelector('[data-testid="tweetText"]')?.innerText)
-      const userName = node.querySelector('[data-testid="User-Name"]')
-      const nameLines = userName ? userName.innerText.split('\n').map((s) => s.trim()).filter(Boolean) : []
-
-      const handleLink = userName?.querySelector('a[href^="/"]')
-      const href = handleLink?.getAttribute('href') || ''
-      const handle = href.replace(/^\//, '').split('/')[0]
-
-      const statusLinks = Array.from(node.querySelectorAll('a[href*="/status/"]'))
-      const statusLink =
-        statusLinks.find((a) => /\/status\/\d+$/.test(a.getAttribute('href') || '')) || statusLinks[0]
-
-      const link = statusLink?.href || ''
-      const match = link.match(/\/status\/(\d+)/)
-      if (!match) continue
-
-      const time = node.querySelector('time')?.getAttribute('datetime') || ''
-      const isReply = /Replying to/i.test(fullText)
-      const isPromoted = /^(promoted|ad)\b/i.test(fullText.slice(0, 40))
-
-      out.push({
-        post_id: match[1],
-        post_url: `https://x.com/i/web/status/${match[1]}`,
-        post_content: text || clean(fullText).slice(0, 800),
-        author_handle: handle,
-        author_name: nameLines[0] || '',
-        posted_at: time,
-        is_reply: isReply,
-        is_promoted: isPromoted,
-      })
-    }
-    return out
-  })
 }
 
 async function run() {
@@ -118,8 +56,8 @@ async function run() {
       return
     }
 
-    const selector = await waitForTweets(page)
-    if (!selector) {
+    const found = await waitForArticles(page)
+    if (!found) {
       reportOk({ query: QUERY, tab: TAB, count: 0, posts: [] })
       return
     }
@@ -127,7 +65,7 @@ async function run() {
     const seen = new Map()
 
     for (let round = 0; round < 3 && seen.size < COUNT; round++) {
-      const batch = await extract(page, selector)
+      const batch = await parseArticles(page)
       for (const post of batch) {
         if (seen.has(post.post_id)) continue
         if (post.is_reply || post.is_promoted) continue

@@ -257,6 +257,10 @@ def run_script(
             env["STEALTH_OFFSCREEN"] = "1"
     elif name in X_SCRIPTS:
         env["BROWSER_CHANNEL"] = "chrome"
+        if name in ("search", "feed", "train_feed", "reply", "follow"):
+            # The old persistent X profile no longer launches in Chrome headless.
+            # These read-only actions work from a fresh context with the cookies.
+            env["JOBPILOT_EPHEMERAL"] = "1"
     elif name in INDEED_SCRIPTS:
         env["BROWSER_CHANNEL"] = "chrome"
         if name in ("indeed_search", "indeed_detail"):

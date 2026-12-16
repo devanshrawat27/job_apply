@@ -45,7 +45,11 @@ const SEARCH_QUERY =
 async function findTweets(page, timeoutMs = 20000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const count = await page.locator('article[data-testid="tweet"]').count().catch(() => 0)
+    const count = await page
+      .locator('article')
+      .filter({ has: page.locator('a[href*="/status/"]') })
+      .count()
+      .catch(() => 0)
     if (count > 0) return true
     await page.evaluate(() => window.scrollBy(0, 600)).catch(() => {})
     await randomWait(700, 1200)
@@ -56,7 +60,9 @@ async function findTweets(page, timeoutMs = 20000) {
 async function act(page, result, likedTexts) {
   if (result.liked >= LIKES && result.followed >= FOLLOWS) return
 
-  const tweets = page.locator('article[data-testid="tweet"]')
+  const tweets = page
+    .locator('article')
+    .filter({ has: page.locator('a[href*="/status/"]') })
   const count = await tweets.count().catch(() => 0)
   const limit = Math.min(count, 60)
 
@@ -82,7 +88,7 @@ async function act(page, result, likedTexts) {
     }
 
     if (result.followed < FOLLOWS) {
-      const handleLink = tweet.locator('[data-testid="User-Name"] a[href^="/"]').first()
+      const handleLink = tweet.locator('a[href*="/status/"]').first()
       const href = (await handleLink.getAttribute('href').catch(() => '')) || ''
       const handle = href.replace(/^\//, '').split('/')[0]
       if (handle && RECRUITER_RE.test(handle)) {
