@@ -48,7 +48,7 @@ export async function resolvePost(page, postUrlOrId, { timeout = 25000 } = {}) {
   }
 
   try {
-    await page.waitForSelector('article[data-testid="tweet"]', { timeout })
+    await page.waitForSelector('article a[href*="/status/"]', { timeout })
   } catch {
     const body = await page.locator('body').innerText().catch(() => '')
     if (RATE_LIMIT_RE.test(body)) {
@@ -61,7 +61,7 @@ export async function resolvePost(page, postUrlOrId, { timeout = 25000 } = {}) {
   }
 
   const article = page
-    .locator('article[data-testid="tweet"]')
+    .locator('article')
     .filter({ has: page.locator(`a[href*="/status/${id}"]`) })
     .first()
 

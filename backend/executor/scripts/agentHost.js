@@ -33,7 +33,7 @@ async function main() {
 
   // Wait for the feed so the first child script does not race a cold page.
   try {
-    await page.waitForSelector('[data-testid="tweet"]', { timeout: 30000 })
+    await page.waitForSelector('article a[href*="/status/"]', { timeout: 30000 })
   } catch {
     // Not fatal - child scripts retry.
   }
