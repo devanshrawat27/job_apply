@@ -1,25 +1,43 @@
 # JobPilot
 
-An AI agent that finds fresh hiring posts on X (Twitter), filters them against
-your profile, writes a post-specific reply and DM, and sends them when it is
-confident. Anything unsure waits for your approval.
+An AI agent that finds fresh jobs across **X, LinkedIn, Naukri and Indeed**, filters
+them against your profile, writes a post-specific reply/DM or routes an apply link,
+and applies on Naukri/Indeed when you approve.
 
-Multi-user: every account has its own profile, resumes, X session, jobs and
+Multi-user: every account has its own profile, resumes, sessions, jobs and
 outreach history.
 
 ## What it does
 
-- Scans the home feed and keyword searches, and keeps scrolling the feed when
-  the queue is empty.
-- Drops duplicates, job-seeker posts, fakes, non-tech roles and roles that need
-  more experience than you have.
-- Writes a reply and a DM for each post, using the role, your stack and your
-  public GitHub projects.
-- Sends when confidence is high; otherwise it asks you with the exact reason.
-- Tracks keyword performance by real replies and keeps the winners.
+- Scans the X home feed and keyword searches, LinkedIn jobs and hiring posts,
+  Naukri, and Indeed India.
+- Drops duplicates, job-seeker posts, fakes, non-tech roles, senior roles and
+  roles that need more experience than you have.
+- Ranks matches with deterministic scoring plus LLM-assisted fit checks.
+- Parses your resume (PDF/DOCX/TXT/MD), enriches it with public GitHub projects,
+  and uses both in the outreach.
+- Writes a reply and a DM for X posts, sends email applications when an address
+  is available, and routes LinkedIn/Naukri/Indeed company-site jobs to **Apply
+  links**.
+- Runs Naukri and Indeed Quick Apply through a real Chrome session with a review
+  popup, questionnaire handling and resume refresh. Anything unsure waits for
+  one click.
+- Tracks keyword performance by real replies and keeps the winners; dead
+  keywords are retired.
+- Background scheduler with per-source freshness windows, daily caps, cool-downs
+  and human approval gates.
 
-External apply-link posts never get a reply or DM - they go to the **Apply
-links** tab so you can apply yourself.
+External apply-link jobs never get a reply or DM - they go to the **Apply links**
+tab so you can apply yourself.
+
+## Stack
+
+- Backend: FastAPI, SQLAlchemy, Pydantic, JWT auth, encrypted credential storage.
+- Agents: OpenAI-compatible LLM JSON calls (Gemini/OpenAI), browser ChatGPT
+  fallback.
+- Automation: Playwright, installed Chrome, CDP and persistent/session profiles.
+- Frontend: Next.js, React, TypeScript, Tailwind CSS.
+- Tests: 236 offline pytest tests.
 
 ## Setup
 
@@ -75,8 +93,8 @@ Open <http://localhost:3000>. Set `NEXT_PUBLIC_API_URL` if the API is not on
 
 1. Sign up and upload a resume (PDF/DOCX/TXT). Fields stay editable.
 2. Pick target roles and seniority.
-3. Connect X in the browser that opens. Cookies are stored encrypted; the
-   password is never saved.
+3. Connect X, LinkedIn, Naukri and Indeed in the browser windows that open.
+   Cookies are stored encrypted; passwords are never saved.
 4. Press **Scan now** or leave the agent on its schedule.
 
 Add a GitHub link on the profile and the agent pulls public repos, languages and
@@ -90,12 +108,12 @@ cd job_apply/backend
 .\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
-The suite is fully offline: no X, no model provider.
+The suite is fully offline: no X, no job boards, no model provider.
 
 ## Notes
 
 - Run a single Uvicorn worker. The scheduler uses a file lock so only one
   process scans and sends.
-- The agent uses a logged-in browser session, not the official X API. Keep
-  volumes low.
+- The agent uses logged-in browser sessions, not the official job-board APIs.
+  Keep volumes low.
 - `.env`, the database, resumes and browser profiles are not committed.
