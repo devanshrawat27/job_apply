@@ -44,7 +44,10 @@ export function markConnected() {
 
 async function launchFromProfile(profileDir, headless) {
   const config = getStealthConfig()
-  const context = await chromium.launchPersistentContext(profileDir, {
+  // Cloudflare loops on Playwright's bundled Chromium. Use the installed Chrome
+  // first, exactly like the X and job-board profiles; fall back only if needed.
+  const channel = config.channel || 'chrome'
+  const baseOptions = {
     headless: headless ?? config.headless,
     args: LAUNCH_ARGS,
     ignoreDefaultArgs: ['--enable-automation'],
@@ -53,8 +56,22 @@ async function launchFromProfile(profileDir, headless) {
     timezoneId: config.timezone,
     viewport: { width: 1280, height: 900 },
     colorScheme: 'light',
-    userAgent: USER_AGENT,
-  })
+    channel,
+  }
+  if (!channel) baseOptions.userAgent = USER_AGENT
+
+  let context
+  try {
+    context = await chromium.launchPersistentContext(profileDir, baseOptions)
+  } catch (error) {
+    if (!channel) throw error
+    console.log(
+      `[chatgptBrowser] installed Chrome failed (${error.message}); retrying with bundled Chromium`,
+    )
+    const { channel: _channel, ...rest } = baseOptions
+    rest.userAgent = USER_AGENT
+    context = await chromium.launchPersistentContext(profileDir, rest)
+  }
 
   await context.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => undefined })
