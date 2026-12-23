@@ -1402,6 +1402,9 @@ def scan_linkedin(
 NAUKRI_MAX_AGE_HOURS = 48
 INDEED_MAX_AGE_HOURS = 48
 INDEED_MAX_AGE_DAYS = 7
+# Search cards below this score are not worth a human review. The board
+# assessors allow a wider range for diagnostics, but the queues stay focused.
+MIN_BOARD_RELEVANCE = 55
 
 
 def expire_stale_naukri(
@@ -1575,6 +1578,9 @@ def scan_naukri(
             verdict = naukri.assess(profile, card)
             if not verdict["ok"]:
                 reject(str(verdict["reason"]))
+                continue
+            if int(verdict["relevance"] or 0) < MIN_BOARD_RELEVANCE:
+                reject(f"weak match (score {verdict['relevance']})")
                 continue
 
             posted_at = naukri.posted_datetime(card.get("posted"), now=now)
@@ -1824,6 +1830,9 @@ def scan_indeed(
             verdict = indeed.assess(profile, card)
             if not verdict["ok"]:
                 reject(str(verdict["reason"]))
+                continue
+            if int(verdict["relevance"] or 0) < MIN_BOARD_RELEVANCE:
+                reject(f"weak match (score {verdict['relevance']})")
                 continue
 
             posted_at = indeed.posted_datetime(card.get("posted"), now=now)
